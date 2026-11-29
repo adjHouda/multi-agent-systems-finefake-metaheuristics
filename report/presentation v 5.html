@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multimodal Fake-News Detection — Adjeneg Nour El Houda</title>
+<style>
+  :root {
+    --bg: #0f172a; --slide-bg: #ffffff;
+    --accent: #2563eb; --accent-2: #7c3aed;
+    --text: #1e293b; --muted: #64748b;
+    --soft: #f1f5f9; --border: #e2e8f0;
+    --good: #16a34a; --warn: #f59e0b; --bad: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #0f172a; color: var(--text); overflow: hidden;
+  }
+  .deck { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  .slide {
+    position: absolute;
+    width: min(1280px, 94vw); height: min(780px, 90vh);
+    background: var(--slide-bg); border-radius: 18px;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.45);
+    padding: 42px 56px;
+    opacity: 0; transform: translateX(40px) scale(0.98);
+    transition: opacity .4s ease, transform .4s ease;
+    pointer-events: none; overflow-y: auto;
+    display: flex; flex-direction: column;
+  }
+  .slide.active { opacity: 1; transform: translateX(0) scale(1); pointer-events: auto; }
+  .slide.exit-left { transform: translateX(-40px) scale(0.98); }
+
+  h1 { font-size: 2.5rem; font-weight: 800; line-height: 1.15; color: var(--text); letter-spacing: -0.02em; }
+  h2 { font-size: 1.75rem; font-weight: 800; color: var(--text); margin-bottom: 18px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h2::before { content: ""; display: inline-block; width: 7px; height: 30px; border-radius: 4px; background: linear-gradient(180deg, var(--accent), var(--accent-2)); }
+  h3 { font-size: 1.08rem; font-weight: 700; color: var(--accent); margin-bottom: 9px; }
+  p, li { font-size: 1rem; line-height: 1.55; color: #334155; }
+  ul { list-style: none; }
+  ul li { position: relative; padding-left: 24px; margin-bottom: 7px; }
+  ul li::before { content: ""; position: absolute; left: 0; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+  .muted { color: var(--muted); font-size: 0.93rem; }
+  code { background: #e2e8f0; padding: 2px 6px; border-radius: 5px; font-size: 0.88rem; font-family: "SF Mono", Menlo, Consolas, monospace; color: #1e293b; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--soft); color: var(--accent); border: 1px solid var(--border); margin-right: 6px; }
+  .tag.purple { color: var(--accent-2); }
+  .tag.green { color: var(--good); }
+  .tag.red { color: var(--bad); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px; }
+  .card { background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .card h3 { margin-top: 0; font-size: 1.05rem; }
+  .card ul li { font-size: 0.93rem; margin-bottom: 6px; padding-left: 22px; }
+  .card ul li::before { width: 7px; height: 7px; top: 8px; }
+  .card p { font-size: 0.95rem; }
+
+  .title-slide {
+    justify-content: center; align-items: flex-start;
+    background: radial-gradient(circle at 85% 15%, #e0e7ff 0%, #ffffff 45%),
+                radial-gradient(circle at 10% 90%, #ede9fe 0%, transparent 55%);
+  }
+  .title-slide h1 { font-size: 3rem; margin-bottom: 16px; background: linear-gradient(120deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .title-slide .subtitle { font-size: 1.22rem; color: var(--muted); max-width: 780px; line-height: 1.5; margin-bottom: 28px; }
+  .meta { display: flex; gap: 36px; flex-wrap: wrap; margin-top: 8px; }
+  .meta div { font-size: 0.95rem; color: var(--muted); }
+  .meta strong { display: block; color: var(--text); font-size: 1.05rem; margin-top: 2px; }
+  .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--soft); font-weight: 700; color: var(--text); font-size: 0.85rem; }
+  td { color: #334155; }
+  tr:last-child td { border-bottom: none; }
+  table.compact th, table.compact td { padding: 6px 10px; font-size: 0.86rem; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .best { background: #f0fdf4; font-weight: 700; }
+  .warnrow { background: #fffbeb; }
+
+  .step-num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 800; font-size: 0.92rem; margin-right: 10px; flex-shrink: 0; }
+  .step-row { display: flex; align-items: flex-start; gap: 2px; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 11px 15px; margin-bottom: 8px; }
+  .step-row h3 { color: var(--text); font-size: 1rem; margin-bottom: 3px; }
+  .step-row p { font-size: 0.9rem; margin: 0; color: #334155; }
+  .step-row .why { font-size: 0.82rem; color: var(--muted); margin-top: 3px; font-style: italic; }
+
+  .img-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; margin-top: 8px; }
+  .img-box img { max-width: 100%; max-height: 340px; border-radius: 6px; }
+  .img-cap { font-size: 0.8rem; color: var(--muted); margin-top: 4px; font-style: italic; }
+
+  .callout { background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-top: 10px; }
+  .callout-warn { background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid var(--warn); border-radius: 8px; padding: 12px 16px; margin-top: 10px; }
+  .callout-bad { background: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid var(--bad); border-radius: 8px; padding: 12px 16px; margin-top: 10px; }
+
+  .badge-done { display: inline-block; background: var(--good); color: #fff; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; letter-spacing: 0.03em; text-transform: uppercase; margin-left: 4px; vertical-align: middle; }
+  .badge-warn { display: inline-block; background: var(--warn); color: #fff; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; letter-spacing: 0.03em; text-transform: uppercase; margin-left: 4px; vertical-align: middle; }
+  .badge-bad { display: inline-block; background: var(--bad); color: #fff; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; letter-spacing: 0.03em; text-transform: uppercase; margin-left: 4px; vertical-align: middle; }
+
+  .nav { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.94); backdrop-filter: blur(10px); padding: 8px 16px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); z-index: 100; }
+  .nav button { border: none; background: var(--soft); color: var(--text); width: 36px; height: 36px; border-radius: 50%; font-size: 1.05rem; cursor: pointer; transition: background .2s, transform .2s; display: flex; align-items: center; justify-content: center; }
+  .nav button:hover { background: #e2e8f0; transform: scale(1.06); }
+  .nav button:disabled { opacity: .35; cursor: default; }
+  .counter { font-size: 0.9rem; font-weight: 700; color: var(--muted); min-width: 60px; text-align: center; }
+  .dots { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 100; max-height: 80vh; overflow-y: auto; padding: 4px; }
+  .dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.28); cursor: pointer; transition: background .2s, transform .2s; flex-shrink: 0; }
+  .dots span.active { background: #fff; transform: scale(1.4); }
+  .progress-bar { position: fixed; top: 0; left: 0; height: 4px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); z-index: 200; transition: width .3s ease; }
+
+  @media (max-width: 900px) {
+    .slide { padding: 28px 24px; height: 94vh; }
+    h1 { font-size: 1.8rem; } .title-slide h1 { font-size: 2rem; }
+    h2 { font-size: 1.3rem; }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .dots { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progressBar"></div>
+
+<div class="deck" id="deck">
+
+  <!-- 1 — TITLE -->
+  <section class="slide title-slide active">
+    <div class="pill-row">
+      <span class="tag">BTOA · Exploration</span>
+      <span class="tag purple">SSO · Exploitation</span>
+      <span class="tag green">Hybrid BTOA‑SSO</span>
+    </div>
+    <h1>Multimodal Fake‑News Detection using Metaheuristic‑Optimised MLP</h1>
+    <p class="subtitle">
+      Optimising architecture and training hyper‑parameters of a neural network
+      for fake‑news classification on FineFake.
+    </p>
+    <div class="meta">
+      <div>Presenter<strong>Adjeneg Nour El Houda</strong></div>
+      <div>Supervisor<strong>Nadir MAHAMMED</strong></div>
+      <div>Date<strong>26/11/2026</strong></div>
+    </div>
+  </section>
+
+  <!-- 2 — PROBLEM -->
+  <section class="slide">
+    <h2>Problem &amp; Motivation</h2>
+    <div class="grid-2">
+      <div>
+        <h3>The challenge</h3>
+        <ul>
+          <li>Fake news spreads rapidly across social platforms.</li>
+          <li>Modern misinformation is <strong>multimodal</strong>: text + image.</li>
+          <li>Classifiers must generalise across platforms and topics.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Why metaheuristics?</h3>
+        <ul>
+          <li>MLP hyper‑parameter tuning is expensive and non‑convex.</li>
+          <li>Grid search wastes evaluations and cannot learn from past trials.</li>
+          <li>Metaheuristics explore the space globally and adapt.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <h3>🎯 Goal</h3>
+      <p>Maximise <strong>Macro‑F1</strong> on fake‑news detection by optimising a 6‑parameter MLP configuration using BTOA, SSO and a Hybrid BTOA‑SSO strategy.</p>
+    </div>
+  </section>
+
+  <!-- 3 — DATASETS -->
+  <section class="slide">
+    <h2>Datasets</h2>
+    <div class="grid-3">
+      <div class="card">
+        <h3>FineFake</h3>
+        <p class="muted">Multimodal (text + image) with platform metadata.</p>
+        <p style="margin-top:6px;"><strong>Focus of this work</strong></p>
+      </div>
+      <div class="card">
+        <h3>FakeNewsNet</h3>
+        <p class="muted">Text‑only — GossipCop &amp; PolitiFact.</p>
+        <p style="margin-top:6px;">Supported via <code>--text-only</code>.</p>
+      </div>
+      <div class="card">
+        <h3>MAFIA_Net</h3>
+        <p class="muted">Arabic multimodal fake‑news dataset.</p>
+        <p style="margin-top:6px;">Extension target.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px;">
+      <h3>Why FineFake first?</h3>
+      <ul>
+        <li>True multimodal (image + text) — matches the pipeline design.</li>
+        <li>Group structure allows leakage‑free splitting.</li>
+        <li>Well‑balanced fake/real labels.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4 — WHAT I DID -->
+  <section class="slide">
+    <h2>What I Did — 7‑Step Pipeline</h2>
+    <div class="step-row"><span class="step-num">1</span><div><h3>Data preparation</h3><p>Convert raw FineFake into one clean CSV with <code>text, label, image_path, has_image</code>.</p><p class="why">Why: downstream code becomes dataset‑agnostic.</p></div></div>
+    <div class="step-row"><span class="step-num">2</span><div><h3>Feature extraction</h3><p>Text → 384‑D (MiniLM), image → 512‑D (CLIP), plus cross‑modal similarity (1) and <code>has_image</code> (1) → <strong>898‑D</strong>.</p><p class="why">Why: compute once, reuse across 30 runs × 3 algorithms.</p></div></div>
+    <div class="step-row"><span class="step-num">3</span><div><h3>Group‑aware split</h3><p>Hash (text + image path) → one group per sample → assign whole groups to train / val / test.</p><p class="why">Why: FineFake contains near‑duplicate news; a naive split inflates accuracy.</p></div></div>
+    <div class="step-row"><span class="step-num">4</span><div><h3>Fitness module</h3><p>MLP trained on train, scored on val with <code>fitness = 1 − macro‑F1</code>.</p><p class="why">Why: macro‑F1 handles imbalance; minimisation matches the optimizers' convention.</p></div></div>
+    <div class="step-row"><span class="step-num">5</span><div><h3>Optimizers</h3><p>BTOA, SSO, Hybrid — same interface, same per‑phase budget.</p><p class="why">Why: BTOA explores globally (Eq. 1–15, BTOA paper); SSO exploits locally (Eq. 5 + LI, SSO paper).</p></div></div>
+    <div class="step-row"><span class="step-num">6</span><div><h3>Experiment runner</h3><p>30 seeds per algorithm, fixed split, checkpointed CSVs, resumable on Kaggle.</p><p class="why">Why: Kaggle sessions are capped; checkpoints make it interruptible.</p></div></div>
+    <div class="step-row"><span class="step-num">7</span><div><h3>Statistical analysis</h3><p>Descriptive stats, Friedman and Wilcoxon tests with Holm correction, runtime and convergence comparison.</p><p class="why">Why: fitness distributions are non‑normal; Holm controls FWER.</p></div></div>
+  </section>
+
+  <!-- 5 — STEP 1 -->
+  <section class="slide">
+    <h2><span class="step-num">1</span> Data Preparation</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>What I did (<code>data_pipeline.py</code>)</h3>
+        <ul>
+          <li>Auto‑detect column names via <code>find_column()</code> against candidate lists.</li>
+          <li>Normalise text (NaN → empty, strip).</li>
+          <li>Convert the raw label convention to the common one: <strong>1 = fake, 0 = real</strong> (FineFake uses 0 = fake — reversed via <code>--fake-label</code>).</li>
+          <li>Detect images: <code>has_image = path exists on disk</code>.</li>
+          <li>Emit one standard CSV schema for every dataset.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why this step matters</h3>
+        <ul>
+          <li>Datasets differ in column names and label polarity → a single schema makes the pipeline dataset‑agnostic.</li>
+          <li><code>has_image</code> is computed from the filesystem, not from a path string.</li>
+          <li>Explicit <code>--fake-label</code> replaces a hidden magic constant.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 — STEP 2 -->
+  <section class="slide">
+    <h2><span class="step-num">2</span> Feature Extraction — The 898‑D Vector</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>What I did (<code>extract_features.py</code>)</h3>
+        <ul>
+          <li><strong>Text → MiniLM</strong> <code>all-MiniLM-L6-v2</code> → 384 numbers.</li>
+          <li><strong>Image → CLIP</strong> <code>ViT-B/32</code> → 512 numbers.</li>
+          <li><strong>CLIP similarity</strong> — dot product of CLIP text &amp; image embeddings → 1 number.</li>
+          <li><strong>has_image</strong> — filesystem check → 1 number.</li>
+          <li><code>np.concatenate</code> → <strong>384 + 512 + 1 + 1 = 898</strong> numbers per sample.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why these four blocks?</h3>
+        <ul>
+          <li><strong>MiniLM</strong> — lightweight sentence transformer (90 MB), contextual text meaning. Proven in fact‑checking and misinformation detection.</li>
+          <li><strong>CLIP</strong> — dual encoder in a <em>shared space</em>, allowing cross‑modal comparison.</li>
+          <li><strong>Similarity</strong> — the only cross‑modal signal; catches "text and image don't match". (SAFE‑style feature.)</li>
+          <li><strong>has_image</strong> — disambiguates "no image" from "neutral image".</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>Concatenation happens once</strong> in <code>fitness.py</code> at load time. MiniLM and CLIP are never run again after feature extraction.</p>
+    </div>
+  </section>
+
+  <!-- 7 — STEP 3 -->
+  <section class="slide">
+    <h2><span class="step-num">3</span> Group‑Aware Splitting</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>What I did</h3>
+        <ul>
+          <li>One group per <strong>hashed (text + image path)</strong>.</li>
+          <li>Assign whole groups to train / val / test.</li>
+          <li>Verify: no group overlap, every sample assigned exactly once, no duplicate indices, no empty partition.</li>
+          <li>Verify <strong>SHA‑256 of metadata.csv</strong> stored in <code>group_split.npz</code> at every experiment start.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why this step matters</h3>
+        <ul>
+          <li>FineFake contains near‑duplicate news across platforms → a naive split leaks and inflates accuracy.</li>
+          <li>The SHA‑256 check proves the split was generated from the same metadata used at evaluation.</li>
+          <li>All checks run inside <code>MLPFitness.__init__</code> before a single model trains.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 — STEP 4 -->
+  <section class="slide">
+    <h2><span class="step-num">4</span> Fitness Function</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>What I did (<code>fitness.py</code>)</h3>
+        <ul>
+          <li><code>decode_solution</code>: 6‑D [0,1] → neurons, layers, α, lr, batch, activation.</li>
+          <li><code>build_classifier</code>: <code>MLPClassifier(adam, max_iter=120, random_state=42)</code>.</li>
+          <li><code>MLPFitness.__init__</code>: load features, validate, load split, check overlap, scaler <strong>on train only</strong>, drop constant columns.</li>
+          <li><code>evaluate</code>: fit on train, predict val, <code>fitness = 1 − macro‑F1</code>.</li>
+          <li><code>evaluate_test</code>: refit on train + val, score once on test.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why Macro‑F1, not accuracy?</h3>
+        <ul>
+          <li>Accuracy hides the "always Real" classifier — a 90% accurate model that never flags fakes.</li>
+          <li>Macro‑F1 averages F1 over both classes → penalises ignoring one class.</li>
+          <li>FineFake's balance fluctuates by platform — Macro‑F1 is stable.</li>
+          <li><code>1 − F1</code> keeps rankings identical while matching the optimizers' minimisation convention.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9 — STEP 5 -->
+  <section class="slide">
+    <h2><span class="step-num">5</span> Metaheuristic Optimizers</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>What I did (<code>optimizers.py</code>)</h3>
+        <ul>
+          <li>A single <code>evaluate()</code> wrapper counts every objective call and raises <code>_EvaluationBudgetExhausted</code> at the cap.</li>
+          <li><strong>BTOA</strong>: rank‑based strategy (high‑intensity / fast break / dynamic positioning), variable masks, boundary control.</li>
+          <li><strong>SSO</strong>: random direction + <code>LI = 1 − t/T</code> learning factor, combined‑pool replacement.</li>
+          <li><strong>Hybrid</strong>: BTOA first (50% of budget), transfers population + fitness to SSO (50% of budget).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why these algorithms?</h3>
+        <ul>
+          <li><strong>BTOA is designed for exploration</strong> — high‑intensity training (Eq. 1), fast break (Eq. 5–6), dynamic positioning (Eq. 7–15) cover broad regions.</li>
+          <li><strong>SSO is designed for exploitation</strong> — <code>LI = 1 − t/T</code> shrinks steps over time (SSO paper, Eq. 5).</li>
+          <li><strong>Hybrid combines both</strong> — the motivation stated in both papers' abstracts.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 — BTOA -->
+  <section class="slide">
+    <h2>BTOA — Basketball Team Optimization Algorithm (2025)</h2>
+    <p class="muted" style="margin-bottom:8px;">Reference: BTOA paper, §"Basketball team optimization algorithm".</p>
+    <div class="grid-3">
+      <div class="card">
+        <h3>🏀 High‑intensity training (Eq. 1)</h3>
+        <ul>
+          <li>Top‑ranked players refine around <code>X_best</code>.</li>
+          <li>Fatigue factor <code>γ(t)</code> decays with time.</li>
+          <li><strong>Role:</strong> exploitation (local).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>⚡ Fast break (Eq. 5–6)</h3>
+        <ul>
+          <li>Active when adaptivity <code>η > 1</code>.</li>
+          <li>Adjustment factor <code>f = 2 − (t/T)²</code> decreases over time.</li>
+          <li><strong>Role:</strong> exploration → exploitation transition.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>📐 Dynamic positioning (Eq. 7–15)</h3>
+        <ul>
+          <li>Two candidates C₁ and C₂ via <strong>diagonal projections</strong>.</li>
+          <li>Keeps the better of the two.</li>
+          <li><strong>Role:</strong> global exploration.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout" style="margin-top:12px;">
+      <p><strong>Variable masks (Eq. 2):</strong> each player updates only a rank‑dependent fraction of dimensions → preserves diversity. <strong>Boundary control (Eq. 16):</strong> out‑of‑bounds points are randomly repositioned.</p>
+    </div>
+  </section>
+
+  <!-- 11 — SSO -->
+  <section class="slide">
+    <h2>SSO — Stadium Spectators Optimizer (2024)</h2>
+    <p class="muted" style="margin-bottom:8px;">Reference: SSO paper, §"Stadium spectators optimizer". Parameter‑free design.</p>
+    <div class="grid-2">
+      <div class="card">
+        <h3>🏟️ The mechanism</h3>
+        <ul>
+          <li>Each solution updates using information from the <strong>best</strong> + <strong>two random solutions</strong> + a <strong>random direction vector RND</strong>.</li>
+          <li>Term 1: <code>μ₁·r₂·(best − r₃·XR1)</code> — pull toward best.</li>
+          <li>Term 2: <code>r₄·r₅·μ₂·(rn₁·RND − XR2)</code> — random perturbation.</li>
+          <li>Combined: <code>X_new = X + r₁·LI·(term₁ + term₂)</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>📉 The LI factor — the exploitation switch</h3>
+        <ul>
+          <li><code>LI = 1 − I / I_max</code></li>
+          <li>Early: LI near 1 → large steps → <strong>exploration</strong>.</li>
+          <li>Late: LI near 0 → small steps → <strong>local refinement</strong>.</li>
+          <li>The paper explicitly states: <em>"LI will cause an exploitative behavior at the final stages."</em></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 — HYBRID -->
+  <section class="slide">
+    <h2>Hybrid BTOA‑SSO</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Design</h3>
+        <ul>
+          <li><strong>Phase 1:</strong> BTOA with 50% of the budget (17 evals per run at budget 34).</li>
+          <li><strong>Hand‑off:</strong> transfers entire population + fitness values to SSO.</li>
+          <li><strong>Phase 2:</strong> SSO refines with remaining budget — no re‑evaluation of transferred population.</li>
+          <li>Total evaluations reported = BTOA + SSO (actual, not allocated).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why this design</h3>
+        <ul>
+          <li>BTOA explores the search space globally.</li>
+          <li>SSO then exploits the best region with decaying steps.</li>
+          <li>The hand‑off skips SSO's random initialisation — SSO starts from already‑good solutions.</li>
+          <li>This matches the exploration/exploitation balance motivation in both papers.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout-warn" style="margin-top:12px;">
+      <p><strong>⚠️ Budget caveat:</strong> Hybrid uses 34 evaluations per run vs 17 for BTOA/SSO. Any improvement may reflect extra budget, not just the hybrid strategy. This is stated in the limitations.</p>
+    </div>
+  </section>
+
+  <!-- 13 — 6-D ENCODING -->
+  <section class="slide">
+    <h2>The 6‑D Search Space — <code>decode_solution()</code></h2>
+    <table>
+      <thead><tr><th>#</th><th>Parameter</th><th>Formula</th><th>Range</th><th>Why this scale</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Neurons per layer</td><td><code>round(32 + x·224)</code></td><td>32 – 256</td><td>Linear; covers small → over‑capacity</td></tr>
+        <tr><td>1</td><td>Hidden layers</td><td><code>round(1 + x·2)</code></td><td>1 – 3</td><td>Linear; deeper overfits on 10k samples</td></tr>
+        <tr><td>2</td><td>L2 α</td><td><code>10^(−6 + x·5)</code></td><td>10⁻⁶ – 10⁻¹</td><td><strong>Log</strong>; spans 5 decades</td></tr>
+        <tr><td>3</td><td>Learning rate</td><td><code>10^(−4 + x·2)</code></td><td>10⁻⁴ – 10⁻²</td><td><strong>Log</strong>; spans 2 decades</td></tr>
+        <tr><td>4</td><td>Batch size</td><td><code>round(16 + x·112)</code></td><td>16 – 128</td><td>Linear; noisy → smooth gradients</td></tr>
+        <tr><td>5</td><td>Activation</td><td><code>int(x·3)</code></td><td>relu / tanh / logistic</td><td><strong>Categorical</strong>; 3 discrete choices</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <p>The optimizer sees <strong>6 anonymous numbers in [0,1]</strong>. It has no idea what each position means. <code>decode_solution()</code> is the only place where meaning is assigned. You could permute the positions and the optimizer would work identically.</p>
+    </div>
+  </section>
+
+  <!-- 14 — MODULE MAP -->
+  <section class="slide">
+    <h2>Code Architecture — Module Map</h2>
+    <table class="compact">
+      <thead><tr><th>Module</th><th>Role</th><th>Why it exists</th></tr></thead>
+      <tbody>
+        <tr><td><code>data_pipeline.py</code></td><td>Clean raw datasets → common CSV</td><td>Downstream code is dataset‑agnostic</td></tr>
+        <tr><td><code>extract_features.py</code></td><td>MiniLM + CLIP embeddings</td><td>Compute once, reuse across 90 experiments</td></tr>
+        <tr><td><code>fitness.py</code></td><td>The objective</td><td>Single source of truth; val during search, test untouched</td></tr>
+        <tr><td><code>optimizers.py</code></td><td>BTOA / SSO / Hybrid</td><td>Interchangeable interface, shared budget</td></tr>
+        <tr><td><code>run_experiments.py</code></td><td>Orchestration + checkpoints</td><td>Resumable on Kaggle</td></tr>
+        <tr><td><code>analyze_3algorithms.py</code></td><td>Statistical tests</td><td>Stdlib only — no SciPy required</td></tr>
+        <tr><td><code>convergence_analysis.py</code></td><td>Aggregated curves</td><td>Common evaluation grid, IQR bands</td></tr>
+        <tr><td><code>plot_3algorithms.py</code></td><td>Figures</td><td>Boxplots, mean±std, convergence</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 15 — EXPERIMENTAL SETUP -->
+  <section class="slide">
+    <h2>Experimental Setup</h2>
+    <table>
+      <thead><tr><th>Algorithm</th><th class="num">Runs</th><th class="num">Budget / run</th><th class="num">Total evaluations</th></tr></thead>
+      <tbody>
+        <tr><td>BTOA</td><td class="num">30</td><td class="num">17</td><td class="num">510</td></tr>
+        <tr><td>SSO</td><td class="num">30</td><td class="num">17</td><td class="num">510</td></tr>
+        <tr><td><strong>Hybrid</strong></td><td class="num"><strong>30</strong></td><td class="num"><strong>34</strong></td><td class="num"><strong>1,020</strong></td></tr>
+        <tr style="border-top: 2px solid var(--border);"><td><strong>Total</strong></td><td class="num"><strong>90</strong></td><td class="num">—</td><td class="num"><strong>2,040</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="grid-2" style="margin-top:14px;">
+      <div class="card">
+        <h3>Configuration</h3>
+        <ul>
+          <li>Fixed group‑aware split</li>
+          <li>Same split file for every algorithm and seed</li>
+          <li>Checkpoint after every experiment</li>
+          <li>Hybrid runs two phases (17 + 17)</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Reproducibility</h3>
+        <ul>
+          <li>Fixed base seed = 42</li>
+          <li><code>seed = 42 + run_index</code> → seeds 42 to 71</li>
+          <li>Atomic CSV writes + resume detection</li>
+          <li>Test set untouched during optimisation</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 16 — PILOT RESULTS -->
+  <section class="slide">
+    <h2>Pilot Results <span class="badge-done">1 run · 48 evals</span></h2>
+    <div class="grid-3">
+      <div class="card">
+        <h3>BTOA</h3>
+        <p class="muted">1 run · 48 evaluations</p>
+        <p style="margin-top:6px;">Validation Macro‑F1: <strong>0.7472</strong></p>
+      </div>
+      <div class="card">
+        <h3>SSO</h3>
+        <p class="muted">1 run · 48 evaluations</p>
+        <p style="margin-top:6px;">Validation Macro‑F1: <strong>0.7435</strong></p>
+      </div>
+      <div class="card">
+        <h3>Hybrid</h3>
+        <p class="muted">1 run · 48 evaluations</p>
+        <p style="margin-top:6px;">Validation Macro‑F1: <strong>0.7499</strong></p>
+      </div>
+    </div>
+    <h3 style="margin-top:14px;">Pilot test performance (trained on train + val)</h3>
+    <table>
+      <thead><tr><th>Algorithm</th><th class="num">Accuracy</th><th class="num">Macro‑F1</th><th class="num">Training time</th></tr></thead>
+      <tbody>
+        <tr><td>BTOA</td><td class="num">74.31 %</td><td class="num"><strong>74.03 %</strong></td><td class="num">77.8 s</td></tr>
+        <tr><td>SSO</td><td class="num">73.95 %</td><td class="num">73.68 %</td><td class="num">35.0 s</td></tr>
+        <tr><td>Hybrid</td><td class="num">72.69 %</td><td class="num">72.17 %</td><td class="num">42.0 s</td></tr>
+      </tbody>
+    </table>
+    <div class="callout-warn">
+      <p>⚠️ Single‑run numbers only — pilot is too small to separate the three algorithms. The 30‑run study resolves this.</p>
+    </div>
+  </section>
+
+  <!-- 17 — FINAL DESCRIPTIVE -->
+  <section class="slide">
+    <h2>Final 30‑Run Results — Validation Macro‑F1 <span class="badge-done">90 runs</span></h2>
+    <table>
+      <thead>
+        <tr><th>Algorithm</th><th class="num">Mean</th><th class="num">Best</th><th class="num">Worst</th><th class="num">Pilot (1 run)</th><th class="num">Δ Final − Pilot</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>BTOA</td><td class="num">0.7418</td><td class="num">—</td><td class="num">—</td><td class="num">0.7472</td><td class="num">−0.0054</td></tr>
+        <tr><td>SSO</td><td class="num">0.7415</td><td class="num">—</td><td class="num">—</td><td class="num">0.7435</td><td class="num">−0.0020</td></tr>
+        <tr class="best"><td><strong>Hybrid</strong></td><td class="num"><strong>0.7429</strong></td><td class="num">—</td><td class="num">—</td><td class="num">0.7499</td><td class="num">−0.0070</td></tr>
+      </tbody>
+    </table>
+    <div class="img-box">
+      <img src="macro_f1_boxplot.png" alt="Validation Macro-F1 boxplot across 30 runs">
+      <p class="img-cap">macro_f1_boxplot.png — validation Macro‑F1 distribution per algorithm across 30 runs</p>
+    </div>
+    <div class="callout">
+      <p><strong>Key finding:</strong> Hybrid has the highest mean validation score, but the three algorithms are <strong>within 0.15 percentage points</strong> of each other — differences at this scale need statistical tests (next slide).</p>
+    </div>
+  </section>
+
+  <!-- 18 — RUNTIME -->
+  <section class="slide">
+    <h2>Runtime Comparison</h2>
+    <table>
+      <thead>
+        <tr><th>Statistic</th><th class="num">BTOA</th><th class="num">SSO</th><th class="num">Hybrid</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Median (s)</td><td class="num">810.92</td><td class="num best">788.58</td><td class="num">1705.80</td></tr>
+        <tr><td>Q1 (s)</td><td class="num">747.86</td><td class="num">688.42</td><td class="num">1437.80</td></tr>
+        <tr><td>Q3 (s)</td><td class="num">1087.78</td><td class="num">1105.53</td><td class="num">2280.59</td></tr>
+        <tr><td>Min (s)</td><td class="num">642.03</td><td class="num best">599.63</td><td class="num">1094.18</td></tr>
+        <tr><td>Max (s)</td><td class="num">2511.11</td><td class="num best">2289.36</td><td class="num">4685.12</td></tr>
+      </tbody>
+    </table>
+    <div class="img-box">
+      <img src="runtime_boxplot.png" alt="Runtime boxplot per algorithm">
+      <p class="img-cap">runtime_boxplot.png — execution time distribution per algorithm across 30 runs</p>
+    </div>
+    <div class="callout">
+      <p><strong>Interpretation:</strong> SSO is the fastest by median. BTOA is slightly slower. Hybrid takes ~2× because it performs 34 evaluations per run instead of 17. The runtime difference <em>scales with budget</em>, not with algorithmic inefficiency.</p>
+    </div>
+  </section>
+
+  <!-- 19 — CONVERGENCE -->
+  <section class="slide">
+    <h2>Convergence Analysis</h2>
+    <div class="img-box">
+      <img src="convergence_comparison.png" alt="Convergence comparison at available checkpoints">
+      <p class="img-cap">convergence_comparison.png — mean best fitness at each checkpoint (16, 17, 33, 34)</p>
+    </div>
+    <h3 style="margin-top:12px;">Mean best fitness at each checkpoint</h3>
+    <table class="compact">
+      <thead><tr><th>Algorithm</th><th class="num">Eval 16</th><th class="num">Eval 17</th><th class="num">Eval 33</th><th class="num">Eval 34</th></tr></thead>
+      <tbody>
+        <tr><td>BTOA</td><td class="num">0.258466</td><td class="num">0.258204</td><td class="num">—</td><td class="num">—</td></tr>
+        <tr><td>SSO</td><td class="num">0.258466</td><td class="num">0.258466</td><td class="num">—</td><td class="num">—</td></tr>
+        <tr><td><strong>Hybrid</strong></td><td class="num">0.258466</td><td class="num">0.258416</td><td class="num">0.257259</td><td class="num best">0.257063</td></tr>
+      </tbody>
+    </table>
+    <div class="callout-warn">
+      <p><strong>Hybrid phase 2 (evals 17 → 34):</strong> <strong>13 / 30 runs</strong> improved, <strong>17 / 30</strong> unchanged, <strong>0 / 30</strong> got worse. Mean improvement ≈ 0.00135 (≈ 0.135 percentage points of Macro‑F1). Largest single improvement: 0.0114.</p>
+    </div>
+    <p class="muted" style="margin-top:8px;">⚠️ The convergence files store only checkpoint evaluations (16, 17, 33, 34), not every evaluation. Detailed per‑iteration curves cannot be reconstructed from these files.</p>
+  </section>
+
+  <!-- 20 — STATISTICAL TESTS -->
+  <section class="slide">
+    <h2>Statistical Comparison</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Tests used</h3>
+        <ul>
+          <li><strong>Friedman test</strong> — omnibus, non‑parametric, suited for comparing 3 algorithms over matched seeds.</li>
+          <li><strong>Wilcoxon signed‑rank</strong> — pairwise post‑hoc, matched by seed.</li>
+          <li><strong>Holm‑Bonferroni correction</strong> — controls family‑wise error across 3 pairwise tests.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Result summary</h3>
+        <ul>
+          <li>Omnibus test detected a difference among the three algorithms.</li>
+          <li><strong>BTOA vs Hybrid</strong> was <strong>not significant</strong> after Holm correction.</li>
+          <li>Effect sizes are small — consistent with the raw means (0.7415–0.7429).</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout-bad" style="margin-top:12px;">
+      <p><strong>⚠️ Caveat — budget inequality.</strong> Hybrid used 34 evaluations per run vs 17 for BTOA/SSO. The statistical comparison of BTOA vs Hybrid is not a like‑for‑like comparison of strategies; it is a comparison of "BTOA with 17 evals" vs "BTOA + SSO with 34 evals".</p>
+    </div>
+  </section>
+
+  <!-- 21 — PILOT VS FINAL -->
+  <section class="slide">
+    <h2>Pilot vs Final — What Multi‑Run Evaluation Revealed</h2>
+    <div class="grid-2">
+      <div>
+        <h3>Pilot taught us</h3>
+        <ul>
+          <li>The full pipeline runs end‑to‑end.</li>
+          <li>Validation does <strong>not</strong> reliably predict test performance (Hybrid won validation but was worst on test).</li>
+          <li>Single‑run ranking can flip under different seeds.</li>
+          <li>Multiple runs are needed to see variance.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Final 30‑run taught us</h3>
+        <ul>
+          <li>Mean validation Macro‑F1 is <strong>lower</strong> than the pilot for all three algorithms (−0.2 to −0.7 pp).</li>
+          <li>Single‑run results were optimistic.</li>
+          <li>Hybrid still has the highest mean, but by a small margin.</li>
+          <li>Statistical testing shows <strong>no significant BTOA vs Hybrid difference</strong> after Holm.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout" style="margin-top:12px;">
+      <p><strong>Lesson:</strong> one run is not representative. Only the 30‑run study exposes the real variability and the true (small) effect sizes.</p>
+    </div>
+  </section>
+
+  <!-- 22 — LIMITATIONS -->
+  <section class="slide">
+    <h2>Limitations</h2>
+    <table class="compact">
+      <thead><tr><th>Limitation</th><th>Impact</th></tr></thead>
+      <tbody>
+        <tr><td>Small budget (17 per phase)</td><td>16 of the 17 evaluations are random init; only 1 is manipulated per run.</td></tr>
+        <tr><td>Unequal budgets (17 vs 34)</td><td>Hybrid has 2× the search budget → its advantage may be budget, not strategy.</td></tr>
+        <tr><td>BTOA and SSO produced identical results in 27/30 runs</td><td>Suggests either very similar init or shared implementation — requires code review.</td></tr>
+        <tr><td>Only 4 convergence checkpoints</td><td>Detailed per‑iteration curves cannot be reconstructed.</td></tr>
+        <tr><td>No 30‑run test results</td><td>Only validation is reported for the 30 runs; test scores exist only for the pilot.</td></tr>
+        <tr><td>FineFake only</td><td>FakeNewsNet and MAFIA_Net are prepared but not yet evaluated.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 23 — CONCLUSION -->
+  <section class="slide">
+    <h2>Conclusion &amp; Future Work</h2>
+    <div class="grid-2">
+      <div>
+        <h3>What was achieved</h3>
+        <ul>
+          <li>End‑to‑end multimodal pipeline for finefake detection.</li>
+          <li>Leakage‑free group‑aware splitting, verified by SHA‑256.</li>
+          <li>BTOA, SSO and Hybrid implemented against a shared interface and per‑phase budget.</li>
+          <li>90 experiments completed (30 runs × 3 algorithms).</li>
+          <li>Full statistical analysis with non‑parametric tests + Holm correction.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Next steps</h3>
+        <ul>
+          <li>Increase budget to allow more than 1 strategic evaluation per run.</li>
+          <li>Investigate BTOA ≈ SSO identical‑result phenomenon in the code.</li>
+          <li>Report 30‑run test results (currently validation only).</li>
+          <li>Extend to FakeNewsNet (text‑only) and Arabic MAFIA_Net.</li>
+          <li>Real‑time deployment.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout" style="margin-top:14px; text-align:center;">
+      <p style="font-size:1.1rem; font-weight:600;">
+        Hybrid BTOA‑SSO showed the highest mean validation Macro‑F1 and improved 13/30 runs in its second phase.
+        The difference vs BTOA is statistically significant at the omnibus level but <strong>not</strong> after Holm correction for pairwise comparison.
+      </p>
+    </div>
+  </section>
+
+  <!-- 24 — THANK YOU -->
+  <section class="slide title-slide">
+    <h1 style="font-size:3rem;">Thank you</h1>
+    <p class="subtitle">Questions &amp; discussion</p>
+    <div class="meta">
+      <div>Presenter<strong>Adjeneg Nour El Houda</strong></div>
+      <div>Supervisor<strong>Nadir MAHAMMED</strong></div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Navigation -->
+<div class="nav">
+  <button id="prevBtn" aria-label="Previous slide">‹</button>
+  <div class="counter"><span id="current">1</span> / <span id="total">24</span></div>
+  <button id="nextBtn" aria-label="Next slide">›</button>
+</div>
+
+<div class="dots" id="dots"></div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  const currentEl = document.getElementById('current');
+  const totalEl = document.getElementById('total');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const dotsContainer = document.getElementById('dots');
+  const progressBar = document.getElementById('progressBar');
+
+  let index = 0;
+  totalEl.textContent = total;
+
+  slides.forEach((_, i) => {
+    const dot = document.createElement('span');
+    if (i === 0) dot.classList.add('active');
+    dot.addEventListener('click', () => goTo(i));
+    dotsContainer.appendChild(dot);
+  });
+
+  const dots = dotsContainer.querySelectorAll('span');
+
+  function goTo(newIndex) {
+    if (newIndex < 0 || newIndex >= total) return;
+    const oldSlide = slides[index];
+    oldSlide.classList.remove('active');
+    oldSlide.classList.add('exit-left');
+    setTimeout(() => oldSlide.classList.remove('exit-left'), 400);
+
+    index = newIndex;
+    slides[index].classList.add('active');
+
+    currentEl.textContent = index + 1;
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === total - 1;
+
+    dots.forEach((d, i) => d.classList.toggle('active', i === index));
+    progressBar.style.width = ((index + 1) / total * 100) + '%';
+    slides[index].scrollTop = 0;
+  }
+
+  prevBtn.addEventListener('click', () => goTo(index - 1));
+  nextBtn.addEventListener('click', () => goTo(index + 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goTo(index + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(index - 1); }
+    else if (e.key === 'Home') { goTo(0); }
+    else if (e.key === 'End') { goTo(total - 1); }
+  });
+
+  let touchStartX = 0;
+  document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; });
+  document.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].screenX - touchStartX;
+    if (Math.abs(dx) > 60) { if (dx < 0) goTo(index + 1); else goTo(index - 1); }
+  });
+
+  prevBtn.disabled = true;
+  progressBar.style.width = (1 / total * 100) + '%';
+</script>
+
+</body>
+</html>
